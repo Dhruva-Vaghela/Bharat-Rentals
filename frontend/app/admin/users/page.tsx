@@ -38,7 +38,7 @@ export default function AdminUsers() {
     
     try {
       if (editingUser) {
-        const updateData = { ...formData };
+        const updateData: any = { ...formData };
         if (!updateData.password) {
           delete updateData.password; // Don't update password if empty
         }

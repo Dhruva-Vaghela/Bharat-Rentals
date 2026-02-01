@@ -2,6 +2,7 @@ const express = require('express');
 const { db } = require('../database/schema');
 const { authenticateToken, authorizeRoles, checkVendorOwnership } = require('../middleware/auth');
 const AvailabilityService = require('../services/availabilityService');
+const InventoryService = require('../services/inventoryService');
 
 const router = express.Router();
 
@@ -53,35 +54,43 @@ router.get('/', authenticateToken, (req, res) => {
       return res.status(500).json({ error: 'Database error' });
     }
 
+    // Add proper stock status to all products
+    const productsWithStatus = [];
+    
+    for (const product of products) {
+      try {
+        // Use proper inventory check
+        const inventoryCheck = await InventoryService.checkQuantityAvailability(
+          product.id, 
+          1, // Check for at least 1 unit
+          startDate, 
+          endDate
+        );
+        
+        productsWithStatus.push({
+          ...product,
+          stock_status: inventoryCheck.available ? 'Rentable' : 'Out of Stock',
+          available_quantity: inventoryCheck.availableQuantity,
+          display_category: product.custom_category || product.category
+        });
+      } catch (error) {
+        console.error('Inventory check error for product', product.id, ':', error);
+        // Fallback to simple calculation
+        productsWithStatus.push({
+          ...product,
+          stock_status: product.available_quantity > 0 ? 'Rentable' : 'Out of Stock',
+          display_category: product.custom_category || product.category
+        });
+      }
+    }
+
     // If availability dates provided, filter by availability
     if (available === 'true' && startDate && endDate) {
-      const availableProducts = [];
-      
-      for (const product of products) {
-        try {
-          const availability = await AvailabilityService.checkAvailability(
-            product.id, startDate, endDate
-          );
-          if (availability.available && product.available_quantity > 0) {
-            availableProducts.push({
-              ...product,
-              availability: availability,
-              stock_status: product.available_quantity > 0 ? 'Rentable' : 'Out of Stock'
-            });
-          }
-        } catch (error) {
-          console.error('Availability check error:', error);
-        }
-      }
-      
+      const availableProducts = productsWithStatus.filter(product => 
+        product.stock_status === 'Rentable'
+      );
       res.json(availableProducts);
     } else {
-      // Add stock status to all products
-      const productsWithStatus = products.map(product => ({
-        ...product,
-        stock_status: product.available_quantity > 0 ? 'Rentable' : 'Out of Stock',
-        display_category: product.custom_category || product.category
-      }));
       res.json(productsWithStatus);
     }
   });

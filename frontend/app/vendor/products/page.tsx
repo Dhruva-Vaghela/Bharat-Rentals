@@ -5,6 +5,7 @@ import Image from 'next/image';
 import { Plus, Edit, Trash2, Eye } from 'lucide-react';
 import { productsAPI } from '@/lib/api';
 import { formatCurrency } from '@/lib/currency';
+import ImageUpload from '@/components/ImageUpload';
 
 export default function VendorProducts() {
   const [products, setProducts] = useState([]);
@@ -180,8 +181,8 @@ export default function VendorProducts() {
               </div>
               <div className="p-6">
                 <div className="flex justify-between items-start mb-2">
-                  <h3 className="text-lg font-semibold text-gray-900">{product.name}</h3>
-                  <div className="text-right">
+                  <h3 className="text-lg font-semibold text-gray-900 truncate pr-2 flex-1">{product.name}</h3>
+                  <div className="text-right whitespace-nowrap">
                     <span className="text-lg font-bold text-primary-600">
                       {formatCurrency(product.price_per_day)}/day
                     </span>
@@ -431,19 +432,11 @@ export default function VendorProducts() {
                   <p className="text-xs text-gray-500 mt-1">Optional: Product variants/attributes</p>
                 </div>
 
-                <div className="md:col-span-2">
-                  <label className="block text-sm font-medium text-gray-700 mb-1">
-                    Image URL
-                  </label>
-                  <input
-                    type="url"
-                    className="input-field"
-                    placeholder="https://example.com/image.jpg"
-                    value={formData.image_url}
-                    onChange={(e) => setFormData({ ...formData, image_url: e.target.value })}
-                  />
-                  <p className="text-xs text-gray-500 mt-1">Product image URL</p>
-                </div>
+                <ImageUpload
+                  currentImage={formData.image_url}
+                  onImageChange={(imageUrl) => setFormData({ ...formData, image_url: imageUrl })}
+                  className="md:col-span-2"
+                />
               </div>
 
               <div className="flex space-x-3 pt-4">

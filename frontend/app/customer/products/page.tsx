@@ -61,7 +61,7 @@ export default function CustomerProducts() {
       setProducts(productData);
       
       // Extract unique categories
-      const uniqueCategories = [...new Set(productData.map((p: any) => p.display_category || p.category))];
+      const uniqueCategories = Array.from(new Set(productData.map((p: any) => p.display_category || p.category))) as string[];
       setCategories(uniqueCategories);
     } catch (error) {
       console.error('Failed to fetch products:', error);
@@ -373,17 +373,17 @@ export default function CustomerProducts() {
               </div>
               <div className="p-6">
                 <div className="flex justify-between items-start mb-2">
-                  <h3 className="text-lg font-semibold text-gray-900">{product.name}</h3>
-                  <span className="text-lg font-bold text-primary-600">
+                  <h3 className="text-lg font-semibold text-gray-900 truncate pr-2 flex-1">{product.name}</h3>
+                  <span className="text-lg font-bold text-primary-600 whitespace-nowrap">
                     {formatCurrency(price)}{priceLabel}
                   </span>
                 </div>
-                <p className="text-gray-600 text-sm mb-3">{product.description}</p>
+                <p className="text-gray-600 text-sm mb-3 line-clamp-2">{product.description}</p>
                 <div className="flex justify-between items-center mb-4">
-                  <span className="px-2 py-1 bg-gray-100 text-gray-800 rounded-full text-xs font-medium">
+                  <span className="px-2 py-1 bg-gray-100 text-gray-800 rounded-full text-xs font-medium truncate max-w-[120px]">
                     {product.display_category || product.category}
                   </span>
-                  <span className="text-sm text-gray-500">by {product.vendor_name}</span>
+                  <span className="text-sm text-gray-500 truncate max-w-[100px]">by {product.vendor_name}</span>
                 </div>
                 
                 {product.security_deposit > 0 && (

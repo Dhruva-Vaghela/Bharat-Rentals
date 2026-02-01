@@ -49,7 +49,7 @@ export default function QuotationModal({
     const subtotal = cartItems.reduce((total: number, item: any) => {
       const price = item.rental_type === 'hourly' ? item.price_per_hour : item.price_per_day;
       const duration = item.rental_type === 'hourly' ? item.hours : 
-        Math.ceil((new Date(item.end_date) - new Date(item.start_date)) / (1000 * 60 * 60 * 24));
+        Math.ceil((new Date(item.end_date).getTime() - new Date(item.start_date).getTime()) / (1000 * 60 * 60 * 24));
       return total + (price * item.quantity * duration);
     }, 0);
 
@@ -104,7 +104,7 @@ export default function QuotationModal({
                     {items.map((item: any) => {
                       const price = item.rental_type === 'hourly' ? item.price_per_hour : item.price_per_day;
                       const duration = item.rental_type === 'hourly' ? item.hours : 
-                        Math.ceil((new Date(item.end_date) - new Date(item.start_date)) / (1000 * 60 * 60 * 24));
+                        Math.ceil((new Date(item.end_date).getTime() - new Date(item.start_date).getTime()) / (1000 * 60 * 60 * 24));
                       const itemTotal = price * item.quantity * duration;
 
                       return (
