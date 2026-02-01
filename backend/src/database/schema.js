@@ -28,8 +28,17 @@ const createTables = () => {
           name TEXT NOT NULL,
           description TEXT,
           category TEXT NOT NULL,
+          custom_category TEXT,
           price_per_day DECIMAL(10,2) NOT NULL,
+          price_per_hour DECIMAL(10,2),
+          cost_price DECIMAL(10,2),
+          quantity INTEGER DEFAULT 1,
+          reserved_quantity INTEGER DEFAULT 0,
+          late_fee_per_day DECIMAL(10,2) DEFAULT 0,
+          security_deposit DECIMAL(10,2) DEFAULT 0,
           image_url TEXT,
+          local_image_path TEXT,
+          attributes TEXT,
           is_active BOOLEAN DEFAULT 1,
           created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
           FOREIGN KEY (vendor_id) REFERENCES users(id)
@@ -45,8 +54,16 @@ const createTables = () => {
           status TEXT NOT NULL DEFAULT 'QUOTATION' CHECK (status IN ('QUOTATION', 'CONFIRMED', 'PICKUP_PENDING', 'ACTIVE', 'RETURN_PENDING', 'COMPLETED', 'CANCELLED')),
           start_date DATE NOT NULL,
           end_date DATE NOT NULL,
+          rental_type TEXT DEFAULT 'daily' CHECK (rental_type IN ('hourly', 'daily', 'custom')),
+          delivery_address TEXT,
+          subtotal DECIMAL(10,2) NOT NULL,
+          gst_amount DECIMAL(10,2) NOT NULL DEFAULT 0,
+          security_deposit DECIMAL(10,2) DEFAULT 0,
           total_amount DECIMAL(10,2) NOT NULL,
           late_fee DECIMAL(10,2) DEFAULT 0,
+          payment_status TEXT DEFAULT 'PENDING' CHECK (payment_status IN ('PENDING', 'PARTIAL', 'COMPLETED', 'FAILED')),
+          payment_type TEXT CHECK (payment_type IN ('full', 'partial')),
+          payment_mode TEXT CHECK (payment_mode IN ('online', 'cod', 'credit_card')),
           created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
           updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
           FOREIGN KEY (customer_id) REFERENCES users(id),
@@ -62,8 +79,13 @@ const createTables = () => {
           product_id INTEGER NOT NULL,
           quantity INTEGER NOT NULL DEFAULT 1,
           price_per_day DECIMAL(10,2) NOT NULL,
+          price_per_hour DECIMAL(10,2),
           days INTEGER NOT NULL,
+          hours INTEGER DEFAULT 0,
           subtotal DECIMAL(10,2) NOT NULL,
+          gst_amount DECIMAL(10,2) DEFAULT 0,
+          security_deposit DECIMAL(10,2) DEFAULT 0,
+          selected_attributes TEXT,
           FOREIGN KEY (rental_order_id) REFERENCES rental_orders(id),
           FOREIGN KEY (product_id) REFERENCES products(id)
         )
@@ -75,10 +97,11 @@ const createTables = () => {
           id INTEGER PRIMARY KEY AUTOINCREMENT,
           rental_order_id INTEGER NOT NULL,
           invoice_number TEXT UNIQUE NOT NULL,
-          amount DECIMAL(10,2) NOT NULL,
-          tax_amount DECIMAL(10,2) NOT NULL,
+          subtotal DECIMAL(10,2) NOT NULL,
+          gst_amount DECIMAL(10,2) NOT NULL,
+          security_deposit DECIMAL(10,2) DEFAULT 0,
           total_amount DECIMAL(10,2) NOT NULL,
-          status TEXT NOT NULL DEFAULT 'PENDING' CHECK (status IN ('PENDING', 'PAID', 'OVERDUE')),
+          status TEXT NOT NULL DEFAULT 'PENDING' CHECK (status IN ('PENDING', 'PAYMENT_SUCCESSFUL', 'PAYMENT_FAILED', 'PAID', 'OVERDUE')),
           created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
           FOREIGN KEY (rental_order_id) REFERENCES rental_orders(id)
         )
@@ -105,6 +128,25 @@ const createTables = () => {
           key TEXT UNIQUE NOT NULL,
           value TEXT NOT NULL,
           updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+        )
+      `);
+
+      // Cart table for customer cart functionality
+      db.run(`
+        CREATE TABLE IF NOT EXISTS cart_items (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          customer_id INTEGER NOT NULL,
+          product_id INTEGER NOT NULL,
+          quantity INTEGER NOT NULL DEFAULT 1,
+          rental_type TEXT DEFAULT 'daily' CHECK (rental_type IN ('hourly', 'daily', 'custom')),
+          start_date DATE,
+          end_date DATE,
+          hours INTEGER DEFAULT 0,
+          selected_attributes TEXT,
+          created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+          expires_at DATETIME DEFAULT (datetime('now', '+30 minutes')),
+          FOREIGN KEY (customer_id) REFERENCES users(id),
+          FOREIGN KEY (product_id) REFERENCES products(id)
         )
       `, (err) => {
         if (err) {

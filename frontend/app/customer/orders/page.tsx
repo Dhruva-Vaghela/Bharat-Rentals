@@ -2,14 +2,18 @@
 
 import { useState, useEffect } from 'react';
 import Link from 'next/link';
-import { Package, Eye, CheckCircle, XCircle } from 'lucide-react';
+import { Package, Eye, CheckCircle, XCircle, CreditCard } from 'lucide-react';
 import { ordersAPI } from '@/lib/api';
+import { formatCurrency } from '@/lib/currency';
+import PaymentModal from '@/components/PaymentModal';
 
 export default function CustomerOrders() {
   const [orders, setOrders] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
   const [selectedOrder, setSelectedOrder] = useState<any>(null);
   const [showOrderModal, setShowOrderModal] = useState(false);
+  const [showPaymentModal, setShowPaymentModal] = useState(false);
+  const [paymentOrderId, setPaymentOrderId] = useState<string>('');
 
   useEffect(() => {
     fetchOrders();
@@ -33,6 +37,17 @@ export default function CustomerOrders() {
       fetchOrders();
     } catch (error: any) {
       alert(error.response?.data?.error || 'Failed to confirm order');
+    }
+  };
+
+  const handlePayment = (orderId: string) => {
+    setPaymentOrderId(orderId);
+    setShowPaymentModal(true);
+  };
+
+  const handlePaymentComplete = (success: boolean) => {
+    if (success) {
+      fetchOrders(); // Refresh orders after payment
     }
   };
 
@@ -164,11 +179,16 @@ export default function CustomerOrders() {
                     </td>
                     <td className="px-6 py-4 whitespace-nowrap">
                       <div className="text-sm font-medium text-gray-900">
-                        ${(order.total_amount + (order.late_fee || 0)).toFixed(2)}
+                        {formatCurrency(order.total_amount + (order.late_fee || 0))}
                       </div>
                       {order.late_fee > 0 && (
                         <div className="text-xs text-red-600">
-                          +${order.late_fee.toFixed(2)} late fee
+                          +{formatCurrency(order.late_fee)} late fee
+                        </div>
+                      )}
+                      {order.gst_amount > 0 && (
+                        <div className="text-xs text-gray-500">
+                          (incl. {formatCurrency(order.gst_amount)} GST)
                         </div>
                       )}
                     </td>
@@ -186,6 +206,15 @@ export default function CustomerOrders() {
                           title="Confirm Order"
                         >
                           <CheckCircle className="h-4 w-4" />
+                        </button>
+                      )}
+                      {order.status === 'CONFIRMED' && order.payment_status === 'PENDING' && (
+                        <button
+                          onClick={() => handlePayment(order.id)}
+                          className="text-blue-600 hover:text-blue-900"
+                          title="Make Payment"
+                        >
+                          <CreditCard className="h-4 w-4" />
                         </button>
                       )}
                     </td>
@@ -263,18 +292,49 @@ export default function CustomerOrders() {
 
               {/* Total */}
               <div className="border-t pt-4">
-                <div className="flex justify-between items-center">
-                  <span className="text-lg font-medium text-gray-900">Total Amount:</span>
-                  <span className="text-lg font-bold text-gray-900">
-                    ${(selectedOrder.total_amount + (selectedOrder.late_fee || 0)).toFixed(2)}
-                  </span>
-                </div>
-                {selectedOrder.late_fee > 0 && (
-                  <div className="flex justify-between items-center text-red-600">
-                    <span>Late Fee:</span>
-                    <span>+${selectedOrder.late_fee.toFixed(2)}</span>
+                <div className="space-y-2">
+                  <div className="flex justify-between items-center">
+                    <span className="text-sm text-gray-600">Subtotal:</span>
+                    <span className="text-sm text-gray-900">{formatCurrency(selectedOrder.subtotal || selectedOrder.total_amount)}</span>
                   </div>
-                )}
+                  {selectedOrder.gst_amount > 0 && (
+                    <div className="flex justify-between items-center">
+                      <span className="text-sm text-gray-600">GST (18%):</span>
+                      <span className="text-sm text-gray-900">{formatCurrency(selectedOrder.gst_amount)}</span>
+                    </div>
+                  )}
+                  {selectedOrder.security_deposit > 0 && (
+                    <div className="flex justify-between items-center">
+                      <span className="text-sm text-gray-600">Security Deposit:</span>
+                      <span className="text-sm text-gray-900">{formatCurrency(selectedOrder.security_deposit)}</span>
+                    </div>
+                  )}
+                  {selectedOrder.late_fee > 0 && (
+                    <div className="flex justify-between items-center text-red-600">
+                      <span className="text-sm">Late Fee:</span>
+                      <span className="text-sm">+{formatCurrency(selectedOrder.late_fee)}</span>
+                    </div>
+                  )}
+                  <div className="flex justify-between items-center border-t pt-2">
+                    <span className="text-lg font-medium text-gray-900">Total Amount:</span>
+                    <span className="text-lg font-bold text-gray-900">
+                      {formatCurrency(selectedOrder.total_amount + (selectedOrder.late_fee || 0))}
+                    </span>
+                  </div>
+                  {selectedOrder.payment_status && (
+                    <div className="flex justify-between items-center">
+                      <span className="text-sm text-gray-600">Payment Status:</span>
+                      <span className={`text-sm font-medium ${
+                        selectedOrder.payment_status === 'COMPLETED' ? 'text-green-600' :
+                        selectedOrder.payment_status === 'PARTIAL' ? 'text-yellow-600' :
+                        selectedOrder.payment_status === 'FAILED' ? 'text-red-600' :
+                        'text-gray-600'
+                      }`}>
+                        {selectedOrder.payment_status}
+                      </span>
+                    </div>
+                  )}
+                </div>
               </div>
 
               {/* Actions */}
@@ -291,10 +351,33 @@ export default function CustomerOrders() {
                   </button>
                 </div>
               )}
+              
+              {selectedOrder.status === 'CONFIRMED' && selectedOrder.payment_status === 'PENDING' && (
+                <div className="flex space-x-3">
+                  <button
+                    onClick={() => {
+                      setShowOrderModal(false);
+                      handlePayment(selectedOrder.id);
+                    }}
+                    className="flex-1 btn-primary flex items-center justify-center"
+                  >
+                    <CreditCard className="h-4 w-4 mr-2" />
+                    Make Payment
+                  </button>
+                </div>
+              )}
             </div>
           </div>
         </div>
       )}
+
+      {/* Payment Modal */}
+      <PaymentModal
+        isOpen={showPaymentModal}
+        orderId={paymentOrderId}
+        onClose={() => setShowPaymentModal(false)}
+        onPaymentComplete={handlePaymentComplete}
+      />
     </div>
   );
 }

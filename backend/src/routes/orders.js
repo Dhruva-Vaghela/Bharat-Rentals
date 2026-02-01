@@ -112,7 +112,28 @@ router.post('/', authenticateToken, authorizeRoles('Customer'), async (req, res)
   }
 
   try {
-    // Check availability for all products
+    // ENHANCED FIX: Check both availability and quantity for all products
+    const InventoryService = require('../services/inventoryService');
+    
+    const itemsForValidation = items.map(item => ({
+      product_id: item.product_id,
+      quantity: item.quantity || 1,
+      start_date: start_date,
+      end_date: end_date
+    }));
+
+    const inventoryCheck = await InventoryService.validateInventoryForItems(itemsForValidation);
+    
+    if (!inventoryCheck.valid) {
+      return res.status(409).json({
+        error: 'Insufficient inventory available',
+        details: inventoryCheck.errors.map(err => 
+          `${err.product_name}: Requested ${err.requested}, Available ${err.available}`
+        ).join('; ')
+      });
+    }
+
+    // Also check date availability using existing service
     for (const item of items) {
       const availability = await AvailabilityService.checkAvailability(
         item.product_id, start_date, end_date
@@ -227,13 +248,36 @@ router.put('/:id/status', authenticateToken, authorizeRoles('Vendor', 'Admin'), 
     // Re-check availability when confirming
     if (status === 'CONFIRMED') {
       try {
+        // ENHANCED FIX: Check both date availability and quantity availability
+        const InventoryService = require('../services/inventoryService');
+        
         const items = await new Promise((resolve, reject) => {
-          db.all('SELECT product_id FROM rental_items WHERE rental_order_id = ?', [req.params.id], (err, items) => {
+          db.all('SELECT * FROM rental_items WHERE rental_order_id = ?', [req.params.id], (err, items) => {
             if (err) reject(err);
             else resolve(items);
           });
         });
 
+        // Check quantity availability
+        const itemsForValidation = items.map(item => ({
+          product_id: item.product_id,
+          quantity: item.quantity,
+          start_date: order.start_date,
+          end_date: order.end_date
+        }));
+
+        const inventoryCheck = await InventoryService.validateInventoryForItems(itemsForValidation, order.id);
+        
+        if (!inventoryCheck.valid) {
+          return res.status(409).json({
+            error: 'Insufficient inventory available to confirm order',
+            details: inventoryCheck.errors.map(err => 
+              `${err.product_name}: Requested ${err.requested}, Available ${err.available}`
+            ).join('; ')
+          });
+        }
+
+        // Check date availability (existing logic)
         for (const item of items) {
           const availability = await AvailabilityService.checkAvailability(
             item.product_id, order.start_date, order.end_date, order.id

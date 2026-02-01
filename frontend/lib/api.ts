@@ -131,4 +131,58 @@ export const adminAPI = {
     api.get('/admin/dashboard'),
 };
 
+// Cart API
+export const cartAPI = {
+  getCart: () =>
+    api.get('/cart'),
+  
+  addToCart: (cartData: any) =>
+    api.post('/cart', cartData),
+  
+  updateCartItem: (id: string, cartData: any) =>
+    api.put(`/cart/${id}`, cartData),
+  
+  removeFromCart: (id: string) =>
+    api.delete(`/cart/${id}`),
+  
+  clearCart: () =>
+    api.delete('/cart'),
+  
+  cleanupExpired: () =>
+    api.post('/cart/cleanup'),
+};
+
+// Payment API
+export const paymentAPI = {
+  getPaymentDetails: (orderId: string) =>
+    api.get(`/payment/${orderId}`),
+  
+  processPayment: (orderId: string, paymentData: any) =>
+    api.post(`/payment/${orderId}/process`, paymentData),
+  
+  getPaymentStatus: (orderId: string) =>
+    api.get(`/payment/${orderId}/status`),
+};
+
+// Quotations API
+export const quotationsAPI = {
+  getAll: () =>
+    api.get('/quotations'),
+  
+  getById: (id: string) =>
+    api.get(`/quotations/${id}`),
+  
+  requestQuotation: (quotationData: any) =>
+    api.post('/quotations/request', quotationData),
+  
+  modifyQuotation: (id: string, quotationData: any) =>
+    api.put(`/quotations/${id}/modify`, quotationData),
+  
+  acceptQuotation: (id: string) =>
+    api.post(`/quotations/${id}/accept`),
+  
+  rejectQuotation: (id: string, reason?: string) =>
+    api.post(`/quotations/${id}/reject`, { reason }),
+};
+
 export default api;

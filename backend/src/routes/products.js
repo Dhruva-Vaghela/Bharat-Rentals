@@ -7,10 +7,11 @@ const router = express.Router();
 
 // GET /api/products - Get all products (Customer, Vendor, Admin)
 router.get('/', authenticateToken, (req, res) => {
-  const { category, minPrice, maxPrice, available, startDate, endDate } = req.query;
+  const { category, minPrice, maxPrice, available, startDate, endDate, rental_type } = req.query;
   
   let query = `
-    SELECT p.*, u.name as vendor_name, u.email as vendor_email
+    SELECT p.*, u.name as vendor_name, u.email as vendor_email,
+           (p.quantity - p.reserved_quantity) as available_quantity
     FROM products p
     JOIN users u ON p.vendor_id = u.id
     WHERE p.is_active = 1
@@ -25,17 +26,23 @@ router.get('/', authenticateToken, (req, res) => {
 
   // Category filter
   if (category) {
-    query += ' AND p.category = ?';
-    params.push(category);
+    if (category === 'Other') {
+      query += ' AND (p.category = ? OR p.custom_category IS NOT NULL)';
+      params.push(category);
+    } else {
+      query += ' AND p.category = ?';
+      params.push(category);
+    }
   }
 
-  // Price range filter
+  // Price range filter (based on rental type)
+  const priceField = rental_type === 'hourly' ? 'price_per_hour' : 'price_per_day';
   if (minPrice) {
-    query += ' AND p.price_per_day >= ?';
+    query += ` AND p.${priceField} >= ?`;
     params.push(parseFloat(minPrice));
   }
   if (maxPrice) {
-    query += ' AND p.price_per_day <= ?';
+    query += ` AND p.${priceField} <= ?`;
     params.push(parseFloat(maxPrice));
   }
 
@@ -55,10 +62,11 @@ router.get('/', authenticateToken, (req, res) => {
           const availability = await AvailabilityService.checkAvailability(
             product.id, startDate, endDate
           );
-          if (availability.available) {
+          if (availability.available && product.available_quantity > 0) {
             availableProducts.push({
               ...product,
-              availability: availability
+              availability: availability,
+              stock_status: product.available_quantity > 0 ? 'Rentable' : 'Out of Stock'
             });
           }
         } catch (error) {
@@ -68,7 +76,13 @@ router.get('/', authenticateToken, (req, res) => {
       
       res.json(availableProducts);
     } else {
-      res.json(products);
+      // Add stock status to all products
+      const productsWithStatus = products.map(product => ({
+        ...product,
+        stock_status: product.available_quantity > 0 ? 'Rentable' : 'Out of Stock',
+        display_category: product.custom_category || product.category
+      }));
+      res.json(productsWithStatus);
     }
   });
 });
@@ -97,17 +111,32 @@ router.get('/:id', authenticateToken, (req, res) => {
 
 // POST /api/products - Create product (Vendor, Admin)
 router.post('/', authenticateToken, authorizeRoles('Vendor', 'Admin'), (req, res) => {
-  const { name, description, category, price_per_day, image_url } = req.body;
+  const { 
+    name, description, category, custom_category, 
+    price_per_day, price_per_hour, cost_price, quantity,
+    late_fee_per_day, security_deposit, image_url, attributes 
+  } = req.body;
 
-  if (!name || !category || !price_per_day) {
-    return res.status(400).json({ error: 'Name, category, and price_per_day required' });
+  if (!name || !category || !price_per_day || !quantity) {
+    return res.status(400).json({ error: 'Name, category, price_per_day, and quantity required' });
   }
 
   const vendor_id = req.user.role === 'Admin' ? req.body.vendor_id : req.user.id;
 
   db.run(
-    'INSERT INTO products (vendor_id, name, description, category, price_per_day, image_url) VALUES (?, ?, ?, ?, ?, ?)',
-    [vendor_id, name, description, category, parseFloat(price_per_day), image_url],
+    `INSERT INTO products (
+      vendor_id, name, description, category, custom_category,
+      price_per_day, price_per_hour, cost_price, quantity,
+      late_fee_per_day, security_deposit, image_url, attributes
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    [
+      vendor_id, name, description, category, custom_category,
+      parseFloat(price_per_day), price_per_hour ? parseFloat(price_per_hour) : null,
+      cost_price ? parseFloat(cost_price) : null, parseInt(quantity),
+      late_fee_per_day ? parseFloat(late_fee_per_day) : 0,
+      security_deposit ? parseFloat(security_deposit) : 0,
+      image_url, attributes
+    ],
     function(err) {
       if (err) {
         return res.status(500).json({ error: 'Failed to create product' });
@@ -123,7 +152,11 @@ router.post('/', authenticateToken, authorizeRoles('Vendor', 'Admin'), (req, res
 
 // PUT /api/products/:id - Update product (Vendor owner, Admin)
 router.put('/:id', authenticateToken, authorizeRoles('Vendor', 'Admin'), (req, res) => {
-  const { name, description, category, price_per_day, image_url, is_active } = req.body;
+  const { 
+    name, description, category, custom_category,
+    price_per_day, price_per_hour, cost_price, quantity,
+    late_fee_per_day, security_deposit, image_url, attributes, is_active 
+  } = req.body;
 
   // Check ownership for vendors
   if (req.user.role === 'Vendor') {
@@ -162,13 +195,41 @@ router.put('/:id', authenticateToken, authorizeRoles('Vendor', 'Admin'), (req, r
       updates.push('category = ?');
       params.push(category);
     }
+    if (custom_category !== undefined) {
+      updates.push('custom_category = ?');
+      params.push(custom_category);
+    }
     if (price_per_day !== undefined) {
       updates.push('price_per_day = ?');
       params.push(parseFloat(price_per_day));
     }
+    if (price_per_hour !== undefined) {
+      updates.push('price_per_hour = ?');
+      params.push(price_per_hour ? parseFloat(price_per_hour) : null);
+    }
+    if (cost_price !== undefined) {
+      updates.push('cost_price = ?');
+      params.push(cost_price ? parseFloat(cost_price) : null);
+    }
+    if (quantity !== undefined) {
+      updates.push('quantity = ?');
+      params.push(parseInt(quantity));
+    }
+    if (late_fee_per_day !== undefined) {
+      updates.push('late_fee_per_day = ?');
+      params.push(late_fee_per_day ? parseFloat(late_fee_per_day) : 0);
+    }
+    if (security_deposit !== undefined) {
+      updates.push('security_deposit = ?');
+      params.push(security_deposit ? parseFloat(security_deposit) : 0);
+    }
     if (image_url !== undefined) {
       updates.push('image_url = ?');
       params.push(image_url);
+    }
+    if (attributes !== undefined) {
+      updates.push('attributes = ?');
+      params.push(attributes);
     }
     if (is_active !== undefined) {
       updates.push('is_active = ?');

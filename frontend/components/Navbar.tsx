@@ -30,12 +30,14 @@ export default function Navbar({ user }: NavbarProps) {
         return [
           { href: '/vendor/dashboard', label: 'Dashboard' },
           { href: '/vendor/products', label: 'Products' },
+          { href: '/vendor/quotations', label: 'Quotations' },
           { href: '/vendor/orders', label: 'Orders' },
         ];
       case 'Customer':
         return [
           { href: '/customer/dashboard', label: 'Dashboard' },
           { href: '/customer/products', label: 'Browse Products' },
+          { href: '/customer/quotations', label: 'My Quotations' },
           { href: '/customer/orders', label: 'My Orders' },
           { href: '/customer/invoices', label: 'Invoices' },
         ];

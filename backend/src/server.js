@@ -2,6 +2,7 @@ require('dotenv').config();
 const express = require('express');
 const cors = require('cors');
 const { createTables } = require('./database/schema');
+const { createQuotationTables } = require('./database/quotation-schema');
 
 const app = express();
 const PORT = process.env.PORT || 3001;
@@ -14,6 +15,9 @@ app.use(express.json());
 app.use('/api/auth', require('./routes/auth'));
 app.use('/api/products', require('./routes/products'));
 app.use('/api/orders', require('./routes/orders'));
+app.use('/api/cart', require('./routes/cart'));
+app.use('/api/quotations', require('./routes/quotations'));
+app.use('/api/payment', require('./routes/payment'));
 app.use('/api/admin', require('./routes/admin'));
 
 // Health check
@@ -34,6 +38,7 @@ app.use('*', (req, res) => {
 
 // Initialize database and start server
 createTables()
+  .then(() => createQuotationTables())
   .then(() => {
     app.listen(PORT, () => {
       console.log(`🚀 Smart Rental Management System API running on port ${PORT}`);
